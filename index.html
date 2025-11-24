@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Resume-JD Matcher</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': '#4f46e5', // Indigo-600
+                        'secondary': '#10b981', // Emerald-500
+                        'warning': '#f59e0b', // Amber-500
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.12.313/pdf.min.js"></script> 
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.12.313/pdf.worker.min.js';</script>
+
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-5xl mx-auto bg-white rounded-xl shadow-2xl p-6 sm:p-10 transition-all duration-300">
+        <header class="text-center mb-10 border-b pb-4">
+            <h1 class="text-4xl font-extrabold text-gray-900 mb-2 tracking-tight">📝 NLP Resume-to-Job Matcher</h1>
+            <p class="text-lg text-gray-600">Quantify your compatibility using TF-IDF and Cosine Similarity.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
+            
+            <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-md">
+                <h2 class="text-2xl font-semibold mb-4 text-primary">1. Job Description (JD)</h2>
+                <label for="jdFileInput" class="block text-sm font-medium text-gray-700 mb-2">Upload File (.txt, .pdf):</label>
+                <input type="file" id="jdFileInput" accept=".txt,.pdf" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:border-primary focus:ring-primary">
+                
+                <label for="jdTextArea" class="block text-sm font-medium text-gray-700 mt-4 mb-2">Or Paste Text Below:</label>
+                <textarea id="jdTextArea" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary text-sm shadow-inner" rows="12" placeholder="Paste the full Job Description here..."></textarea>
+            </div>
+
+            <div class="bg-white border border-gray-200 rounded-xl p-6 shadow-md">
+                <h2 class="text-2xl font-semibold mb-4 text-primary">2. Your Resume Text</h2>
+                <label for="resumeFileInput" class="block text-sm font-medium text-gray-700 mb-2">Upload File (.txt, .pdf):</label>
+                <input type="file" id="resumeFileInput" accept=".txt,.pdf" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:border-primary focus:ring-primary">
+                
+                <label for="resumeTextArea" class="block text-sm font-medium text-gray-700 mt-4 mb-2">Or Paste Text Below:</label>
+                <textarea id="resumeTextArea" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary text-sm shadow-inner" rows="12" placeholder="Paste your Resume text here..."></textarea>
+            </div>
+        </div>
+
+        <button id="analyzeButton" class="w-full py-4 text-white font-extrabold text-xl bg-primary hover:bg-indigo-700 transition duration-150 rounded-xl shadow-lg shadow-indigo-300/50 mb-10 disabled:bg-gray-400 disabled:shadow-none transform hover:scale-[1.01] active:scale-[0.99]">
+            🚀 Analyze & Get Match Score
+        </button>
+
+        <div id="resultsArea" class="hidden">
+            <h2 class="text-3xl font-bold mb-6 text-gray-800 border-b-2 border-secondary pb-2">Analysis Results</h2>
+            
+            <div class="flex items-center justify-between mb-8 p-6 bg-secondary/10 rounded-xl border-l-8 border-secondary shadow-inner">
+                <span class="text-2xl font-semibold text-secondary-900">🎯 Overall Match Score (ATS Fit):</span>
+                <span id="matchScoreDisplay" class="text-6xl font-black text-secondary-600">--%</span>
+            </div>
+
+            <div class="mt-8 bg-warning/5 border border-warning/50 rounded-xl p-6">
+                <h3 class="text-2xl font-bold text-warning-700 mb-4 flex items-center">
+                    <svg class="w-7 h-7 mr-3 text-warning-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.398 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    🚨 Keywords for Resume Optimization:
+                </h3>
+                <div id="missingKeywordsDisplay" class="p-2 min-h-[50px]">
+                    <p class="text-gray-500 italic">Keywords will appear here after analysis...</p>
+                </div>
+                <p class="text-sm text-gray-600 mt-4">These are high-value terms from the JD that were not found in your resume. Integrate them naturally into your experience descriptions.</p>
+            </div>
+        </div>
+
+        <div id="modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden flex items-center justify-center p-4 z-50">
+            <div class="bg-white p-8 rounded-xl shadow-2xl max-w-md w-full text-center transform transition-all duration-300 scale-100">
+                <h3 id="modalTitle" class="text-2xl font-bold mb-4 text-gray-800"></h3>
+                <p id="modalMessage" class="text-gray-600 mb-6"></p>
+                <button onclick="document.getElementById('modal').classList.add('hidden')" class="bg-primary text-white px-6 py-2 rounded-lg hover:bg-indigo-700 transition">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- PDF Parsing Utility (Requires external pdf.js library) ---
+        async function getPdfText(file) {
+            return new Promise(async (resolve, reject) => {
+                if (typeof pdfjsLib === 'undefined') {
+                    reject(new Error("pdfjsLib is not loaded. Cannot parse PDF."));
+                    return;
+                }
+
+                const fileReader = new FileReader();
+                fileReader.onload = async function() {
+                    const typedarray = new Uint8Array(this.result);
+                    let textContent = '';
+                    
+                    try {
+                        const pdf = await pdfjsLib.getDocument({ data: typedarray }).promise;
+                        const numPages = pdf.numPages;
+
+                        for (let i = 1; i <= numPages; i++) {
+                            const page = await pdf.getPage(i);
+                            const text = await page.getTextContent();
+                            textContent += text.items.map(item => item.str).join(' ') + '\n';
+                        }
+                        resolve(textContent);
+                    } catch (error) {
+                        reject(error);
+                    }
+                };
+                fileReader.onerror = reject;
+                fileReader.readAsArrayBuffer(file);
+            });
+        }
+        
+        // Implements the logic in a modular IIFE pattern
+        (function() {
+            "use strict";
+
+            // --- 1. CORE NLP MODULE ---
+            const NlpModule = (function() {
+                const STOP_WORDS = new Set([
+                    'i', 'me', 'my', 'myself', 'we', 'our', 'ours', 'ourselves', 'you', 'your', 'yours', 'yourself', 'yourselves', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself', 'it', 'its', 'itself', 'they', 'them', 'their', 'theirs', 'themselves', 'what', 'which', 'who', 'whom', 'this', 'that', 'these', 'those', 'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing', 'a', 'an', 'the', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'of', 'at', 'by', 'for', 'with', 'about', 'against', 'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up', 'down', 'in', 'out', 'on', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'here', 'there', 'when', 'where', 'why', 'how', 'all', 'any', 'both', 'each', 'few', 'more', 'most', 'other', 'some', 'such', 'no', 'nor', 'not', 'only', 'own', 'same', 'so', 'than', 'too', 'very', 's', 't', 'can', 'will', 'just', 'don', 'should', 'now', 'responsibilities', 'experience', 'skills', 'duties', 'requirements', 'etc', 'etc.', 'must', 'ability', 'knowledge', 'proven', 'strong', 'successful', 'candidate', 'perform', 'utilizing', 'e.g', 'i.e', 'using', 'work', 'join', 'teams', 'company', 'position', 'role', 'highly', 'motivated', 'seeking', 'build', 'using', 'implement', 'include', 'datum' 
+                ]);
+
+                // --- Preprocessing & Tokenization ---
+                function preprocessText(text) {
+                    text = text.toLowerCase();
+                    // Remove punctuation and numbers
+                    text = text.replace(/[^a-z\s]/g, ' ');
+                    const tokens = text.split(/\s+/).filter(Boolean);
+                    
+                    const filteredTokens = [];
+                    for (const token of tokens) {
+                        if (!STOP_WORDS.has(token) && token.length > 2) {
+                            filteredTokens.push(token);
+                        }
+                    }
+                    return filteredTokens.join(' ');
+                }
+
+                // --- TF-IDF & Cosine Similarity ---
+                function calculateSimilarityScore(text1, text2) {
+                    if (!text1 || !text2) return 0.0;
+
+                    const documents = [text1, text2];
+                    const termCounts = [];
+                    const vocabulary = new Set();
+                    
+                    // 1. Term Frequency (TF) and Vocabulary Building
+                    documents.forEach(doc => {
+                        const counts = {};
+                        doc.split(' ').forEach(term => {
+                            if (term) {
+                                counts[term] = (counts[term] || 0) + 1;
+                                vocabulary.add(term);
+                            }
+                        });
+                        termCounts.push(counts);
+                    });
+
+                    const vocabArray = Array.from(vocabulary);
+                    const numDocs = documents.length;
+
+                    // 2. Inverse Document Frequency (IDF)
+                    const idf = {};
+                    for (const term of vocabArray) {
+                        const docFreq = documents.filter(doc => doc.includes(term)).length;
+                        // Log base e formula for IDF: log(1 + N/DF) + 1 (Smooth IDF)
+                        idf[term] = Math.log(1 + numDocs / docFreq) + 1;
+                    }
+
+                    // 3. TF-IDF Vectors
+                    const vectors = documents.map((doc, docIndex) => {
+                        const vector = [];
+                        for (const term of vocabArray) {
+                            const tf = termCounts[docIndex][term] || 0;
+                            const tfIdf = tf * idf[term];
+                            vector.push(tfIdf);
+                        }
+                        return vector;
+                    });
+
+                    // 4. Cosine Similarity 
+                    const vecA = vectors[0]; 
+                    const vecB = vectors[1]; 
+                    
+                    let dotProduct = 0;
+                    let magnitudeA = 0;
+                    let magnitudeB = 0;
+
+                    for (let i = 0; i < vecA.length; i++) {
+                        dotProduct += vecA[i] * vecB[i];
+                        magnitudeA += vecA[i] * vecA[i];
+                        magnitudeB += vecB[i] * vecB[i];
+                    }
+
+                    magnitudeA = Math.sqrt(magnitudeA);
+                    magnitudeB = Math.sqrt(magnitudeB);
+
+                    if (magnitudeA === 0 || magnitudeB === 0) {
+                        return 0.0;
+                    }
+
+                    const similarity = dotProduct / (magnitudeA * magnitudeB);
+                    
+                    return parseFloat((similarity * 100).toFixed(2));
+                }
+                
+                // --- Keyword Extraction ---
+                function getMissingKeywords(text1_cleaned, text2_cleaned, top_n = 20) {
+                    const set1 = new Set(text1_cleaned.split(' ').filter(Boolean)); 
+                    const set2 = new Set(text2_cleaned.split(' ').filter(Boolean)); 
+                    
+                    const missingWords = Array.from(set1).filter(word => !set2.has(word));
+                    
+                    return missingWords.sort().slice(0, top_n);
+                }
+
+                return {
+                    preprocess: preprocessText,
+                    calculateScore: calculateSimilarityScore,
+                    getMissing: getMissingKeywords
+                };
+            })();
+
+            // --- 2. FILE & UI HANDLER MODULE ---
+            const UiHandler = (function() {
+                const ELEMENTS = {
+                    jdInput: document.getElementById('jdTextArea'),
+                    resumeInput: document.getElementById('resumeTextArea'),
+                    jdFile: document.getElementById('jdFileInput'),
+                    resumeFile: document.getElementById('resumeFileInput'),
+                    analyzeBtn: document.getElementById('analyzeButton'),
+                    resultsArea: document.getElementById('resultsArea'),
+                    scoreDisplay: document.getElementById('matchScoreDisplay'),
+                    keywordsDisplay: document.getElementById('missingKeywordsDisplay'),
+                    modal: document.getElementById('modal'),
+                    modalTitle: document.getElementById('modalTitle'),
+                    modalMessage: document.getElementById('modalMessage')
+                };
+
+                function showMessage(title, message, isError = false) {
+                    ELEMENTS.modalTitle.textContent = title;
+                    ELEMENTS.modalMessage.textContent = message;
+                    ELEMENTS.modal.classList.remove('hidden');
+                }
+
+                async function handleFile(file, textArea, fileInput) {
+                    if (!file) return;
+
+                    textArea.value = 'Loading file... Please wait.';
+                    
+                    try {
+                        if (file.type === 'application/pdf') {
+                            const text = await getPdfText(file);
+                            textArea.value = text;
+                            showMessage('File Loaded', `Successfully parsed and loaded **${file.name}** (PDF) into the text area.`);
+                        } else if (file.type === 'text/plain') {
+                            const reader = new FileReader();
+                            reader.onload = (e) => {
+                                textArea.value = e.target.result;
+                                showMessage('File Loaded', `Successfully loaded **${file.name}** (TXT) into the text area.`);
+                            };
+                            reader.onerror = () => showMessage('File Error', 'Could not read the TXT file.', true);
+                            reader.readAsText(file);
+                        } else {
+                            showMessage('Unsupported Format', 'Please upload a .txt or .pdf file.', true);
+                        }
+                    } catch (error) {
+                        console.error("File Parsing Error:", error);
+                        showMessage('Parsing Error', `Could not parse ${file.name}. Ensure it is not a scanned image PDF. Error: ${error.message}`, true);
+                        textArea.value = 'Failed to load content.';
+                    } finally {
+                        fileInput.value = ''; // Reset the file input
+                    }
+                }
+
+                function setupFileHandler(fileInput, textArea) {
+                    fileInput.addEventListener('change', (event) => {
+                        handleFile(event.target.files[0], textArea, fileInput);
+                    });
+                }
+
+                function init() {
+                    setupFileHandler(ELEMENTS.jdFile, ELEMENTS.jdInput);
+                    setupFileHandler(ELEMENTS.resumeFile, ELEMENTS.resumeInput);
+                    ELEMENTS.analyzeBtn.addEventListener('click', runAnalysis);
+                }
+
+                function runAnalysis() {
+                    const jdText = ELEMENTS.jdInput.value.trim();
+                    const resumeText = ELEMENTS.resumeInput.value.trim();
+
+                    if (!jdText || !resumeText) {
+                        showMessage('Missing Content', 'Please provide text for both the Job Description and your Resume.', true);
+                        return;
+                    }
+
+                    // Set loading state
+                    ELEMENTS.analyzeBtn.textContent = 'Analyzing...';
+                    ELEMENTS.analyzeBtn.disabled = true;
+                    ELEMENTS.resultsArea.classList.add('hidden');
+                    ELEMENTS.keywordsDisplay.innerHTML = '<p class="text-gray-500 italic">Calculating...</p>';
+
+                    // Run heavy computation after a slight delay to allow UI to update
+                    setTimeout(() => {
+                        try {
+                            // 1. Preprocess
+                            const cleanedJd = NlpModule.preprocess(jdText);
+                            const cleanedResume = NlpModule.preprocess(resumeText);
+
+                            // 2. Score
+                            const score = NlpModule.calculateScore(cleanedJd, cleanedResume);
+
+                            // 3. Feedback
+                            const missingKeywords = NlpModule.getMissing(cleanedJd, cleanedResume);
+
+                            // 4. Update UI
+                            ELEMENTS.scoreDisplay.textContent = `${score}%`;
+                            ELEMENTS.resultsArea.classList.remove('hidden');
+                            
+                            if (missingKeywords.length > 0) {
+                                ELEMENTS.keywordsDisplay.innerHTML = missingKeywords.map(k => 
+                                    `<span class="inline-block px-3 py-1 m-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 border border-red-300 transform hover:scale-105 transition-transform">${k}</span>`
+                                ).join('');
+                            } else {
+                                ELEMENTS.keywordsDisplay.innerHTML = '<p class="text-secondary-600 font-semibold">✅ Perfect Match! All key JD terms were found in your resume.</p>';
+                            }
+
+                        } catch (error) {
+                            console.error("Analysis Error:", error);
+                            showMessage('Analysis Error', 'An unexpected error occurred during calculation. Check the console.', true);
+                            ELEMENTS.keywordsDisplay.innerHTML = '<p class="text-red-500">Error during analysis.</p>';
+                        } finally {
+                            ELEMENTS.analyzeBtn.textContent = '🚀 Analyze & Get Match Score';
+                            ELEMENTS.analyzeBtn.disabled = false;
+                        }
+                    }, 50);
+                }
+
+                return { init };
+            })();
+
+            // Initialize the application when the DOM is ready
+            document.addEventListener('DOMContentLoaded', UiHandler.init);
+
+        })(); // End of IIFE
+    </script>
+</body>
+</html>
